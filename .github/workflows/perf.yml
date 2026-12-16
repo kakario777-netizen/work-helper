@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
-      - run: python perf/perf.py plain
+      - run: python perf/perf.py normal
         timeout-minutes: 5
-      - run: python perf/perf.py dnd
+      - run: python perf/perf.py nowrap
         timeout-minutes: 5
