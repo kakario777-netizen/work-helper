@@ -160,10 +160,18 @@ class ScrollFrame(ttk.Frame):
 
     def _on_canvas(self, e):
         # 창 크기를 바꾸는 동안 매번 안쪽을 다시 배치하면 버벅이므로 잠깐 모았다가 한 번에
+        # (윈도우에서는 한 번 배치가 무거워서, 손을 멈춘 뒤 0.2초에 한 번만)
         if self._wjob:
             self.after_cancel(self._wjob)
-        self._wjob = self.after(60, lambda w=e.width: (self.canvas.itemconfigure(self._win, width=w),
-                                                       setattr(self, "_wjob", None)))
+        if e.width == getattr(self, "_last_w", None):
+            self._wjob = None
+            return
+        self._wjob = self.after(200, lambda w=e.width: self._apply_width(w))
+
+    def _apply_width(self, w):
+        self._wjob = None
+        self._last_w = w
+        self.canvas.itemconfigure(self._win, width=w)
 
     def scroll(self, delta):
         if self.inner.winfo_reqheight() > self.canvas.winfo_height():

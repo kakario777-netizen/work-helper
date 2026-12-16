@@ -400,6 +400,12 @@ def main():
             finally:
                 root.destroy()
 
+        def _wait_import(tab):
+            import time as _tm
+            while getattr(tab, "_importing", False):
+                root.update()
+                _tm.sleep(0.02)
+
         def run_test():
             import random
             import tempfile
@@ -419,6 +425,21 @@ def main():
             app.text_tab._do_nate()
             print("nate:", app.text_tab.nate_out.get("1.0", "end-1c").replace("\t", " | ").replace("\n", " // "), flush=True)
             print("report:", app.text_tab.rank_out.get("1.0", "end-1c"), flush=True)
+            # 계정별 키워드 정리 (가짜 예시, 짧은 링크·카페 번호는 흉내)
+            import account
+            ac = app.text_tab.acct
+            ac.addr.set("blog.naver.com/exampleblog1"); ac.nick.set("닉네임A"); ac._add()
+            ac.addr.set("https://cafe.naver.com/examplecafe"); ac.nick.set("카페B"); ac._add()
+            ac.addr.set("exampleblog1"); ac.nick.set("닉네임A2"); ac._add()   # 같은 블로그 → 수정
+            fake = {"https://naver.me/AAAA": "https://cafe.naver.com/ca-fe/cafes/123/articles/9",
+                    "https://naver.me/BBBB": "https://blog.naver.com/exampleblog1/1003"}
+            txt, unk, n = account.group(
+                "https://blog.naver.com/exampleblog1/1001 [예시병원] 키워드1\n"
+                "https://blog.naver.com/other2/1002 [예시병원] 키워드2\n"
+                "https://naver.me/AAAA [샘플병원] 키워드3\n"
+                "https://naver.me/BBBB 키워드4\n", app.settings["acct_regs"],
+                resolve=lambda u: fake[u], club_of=lambda nm: "123")
+            print("acct:", len(ac.regs), "regs |", txt.replace("\n", " / "), "| unknown", unk, "of", n, flush=True)
             # 설정: 탭 숨기기·순서
             d = SettingsDialog(app)
             d.vis["thumb"] = False
@@ -456,6 +477,7 @@ def main():
             cap.lib = os.path.join(tmp, "lib")
             os.makedirs(cap.lib)
             cap._dropped([src])
+            _wait_import(cap)
             cap._grid_w = 760
             cap._cols = 0
             cap._layout_grid()
@@ -537,6 +559,7 @@ def main():
                         os.path.join(hosp, proc, f"{k + 1}.jpg"))
             n_before = len(cap.groups)
             cap._dropped([hosp])
+            _wait_import(cap)
             b = cap.sel[0]
             print("bundle:", cap._is_bundle(b), len(cap.groups) - n_before, "칸,",
                   [os.path.basename(x) for x in cap._bundle_subs(b)], flush=True)

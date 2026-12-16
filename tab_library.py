@@ -301,7 +301,7 @@ class LibraryTab(ttk.Frame):
         self._grid_w = e.width
         if getattr(self, "_grid_job", None):
             self.after_cancel(self._grid_job)
-        self._grid_job = self.after(90, self._layout_grid)
+        self._grid_job = self.after(200, self._layout_grid)
 
     def _build_grid(self, force=False):
         """타일 만들기(목록이 바뀔 때만). 배치는 _layout_grid"""
@@ -595,23 +595,44 @@ class LibraryTab(ttk.Frame):
                     return
                 if ans:
                     bundle_name = os.path.commonprefix(guesses).strip(" -_") or guesses[0]
+        # 복사는 뒤에서(큰 사진이 많아도 화면이 멈추지 않게), 끝나면 목록 새로고침
+        if getattr(self, "_importing", False):
+            messagebox.showinfo(APP_NAME, "앞에서 넣은 폴더를 아직 보관하는 중입니다. 잠시 뒤 다시 넣어주세요.")
+            return
+        self._importing = True
+        total = sum(len(f) for _, f in groups)
+        self.app.status(f"사진 {total}장을 보관하는 중…")
         self.app.root.config(cursor="watch")
-        self.app.root.update()
-        last = None
-        try:
-            if bundle_name:
-                last = self._new_bundle(bundle_name, groups)
-            else:
-                for name, files in groups:
-                    h, p = self._guess_names(name)
-                    last = self._new_group(h, p, files)
-        finally:
+        box = {}
+
+        def work():
+            try:
+                if bundle_name:
+                    box["last"] = self._new_bundle(bundle_name, groups)
+                else:
+                    for name, files in groups:
+                        h, p = self._guess_names(name)
+                        box["last"] = self._new_group(h, p, files)
+            except Exception as e:
+                box["err"] = e
+
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+
+        def wait():
+            if th.is_alive():
+                self.after(100, wait)
+                return
+            self._importing = False
             self.app.root.config(cursor="")
-        self.reload(select=last)
-        if bundle_name:
-            self.app.status(f"'{bundle_name}' 한 칸으로 시술 {len(groups)}개를 보관했습니다. 병원 이름이 맞는지 확인해주세요.")
-        else:
-            self.app.status(f"{len(groups)}개 항목을 보관했습니다. 이름이 맞는지 확인해주세요.")
+            self.reload(select=box.get("last"))
+            if box.get("err"):
+                messagebox.showerror(APP_NAME, f"보관 중 문제가 생겼습니다.\n{box['err']}")
+            elif bundle_name:
+                self.app.status(f"'{bundle_name}' 한 칸으로 시술 {len(groups)}개를 보관했습니다. 병원 이름이 맞는지 확인해주세요.")
+            else:
+                self.app.status(f"{len(groups)}개 항목을 보관했습니다. 이름이 맞는지 확인해주세요.")
+        self.after(100, wait)
 
     # ── 묶음(한 병원 · 여러 시술) ──
     def _is_special(self, d):
