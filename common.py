@@ -338,21 +338,98 @@ class AdjustPanel(ttk.Frame):
         ttk.Checkbutton(hdr, text="랜덤", variable=self.all_var, command=self._toggle_all).pack(side="left")
         help_label(hdr, "왼쪽 체크한 항목만 '랜덤' 버튼을 누를 때 바뀝니다.\n맨 위 '랜덤' 체크로 전체를 켜고 끕니다.\n"
                         "바를 더블클릭하면 0으로 돌아갑니다.").pack(side="left", padx=6)
-        for k, name, lo, hi in core.ADJUSTS:
-            row = ttk.Frame(sf.inner)
-            row.pack(fill="x", pady=1)
-            rv = tk.BooleanVar(value=rnd_saved.get(k, True))
-            ttk.Checkbutton(row, variable=rv, command=self._save).pack(side="left")
-            ttk.Label(row, text=name, width=10).pack(side="left")
-            v = tk.DoubleVar(value=float(saved.get(k, 0) or 0))
-            sc = tk.Scale(row, from_=lo, to=hi, resolution=0.1, orient="horizontal", variable=v,
-                          showvalue=True, length=120, sliderlength=12, width=9, bd=0,
-                          highlightthickness=0, font=("맑은 고딕", 8),
-                          command=lambda _x: self._changed())
-            sc.pack(side="left", fill="x", expand=True)
-            sc.bind("<Double-Button-1>", lambda e, var=v: (var.set(0), self._changed()))
-            self.vars[k] = v
-            self.rnd[k] = rv
+        # 16줄을 그림판 하나에 직접 그림 (윈도우에서 부품이 많으면 창 크기 바꿀 때 버벅여서)
+        self.rows = list(core.ADJUSTS)
+        for k, name, lo, hi in self.rows:
+            self.vars[k] = tk.DoubleVar(value=float(saved.get(k, 0) or 0))
+            self.rnd[k] = tk.BooleanVar(value=rnd_saved.get(k, True))
+            self.vars[k].trace_add("write", lambda *_: self._draw_later())
+            self.rnd[k].trace_add("write", lambda *_: self._draw_later())
+        try:
+            bg = ttk.Style().lookup("TFrame", "background") or "#f0f0f0"
+        except Exception:
+            bg = "#f0f0f0"
+        self.cv = tk.Canvas(sf.inner, height=self.ROW_H * len(self.rows) + 4, bg=bg,
+                            highlightthickness=0, bd=0, cursor="hand2")
+        self.cv.pack(fill="x", pady=(2, 0))
+        self.cv.bind("<Configure>", lambda e: self._draw_later())
+        self.cv.bind("<ButtonPress-1>", self._press)
+        self.cv.bind("<B1-Motion>", self._motion)
+        self.cv.bind("<ButtonRelease-1>", lambda e: setattr(self, "_drag_k", None))
+        self.cv.bind("<Double-Button-1>", self._double)
+        self._drag_k = None
+        self._draw_job = None
+
+    ROW_H = 24
+    NAME_W = 118    # 체크 + 이름
+    VAL_W = 38      # 오른쪽 숫자
+
+    def _track(self):
+        w = max(200, self.cv.winfo_width())
+        return self.NAME_W + 6, w - self.VAL_W - 6
+
+    def _draw_later(self):
+        if self._draw_job is None:
+            self._draw_job = self.after_idle(self._draw)
+
+    def _draw(self):
+        self._draw_job = None
+        cv = self.cv
+        cv.delete("all")
+        x0, x1 = self._track()
+        font = ("맑은 고딕", 9)
+        for i, (k, name, lo, hi) in enumerate(self.rows):
+            y = 2 + i * self.ROW_H + self.ROW_H // 2
+            # 체크 상자
+            cv.create_rectangle(4, y - 6, 16, y + 6, outline="#7a7a7a", fill="white")
+            if self.rnd[k].get():
+                cv.create_line(6, y, 9, y + 4, 15, y - 5, fill="#2f6fbf", width=2)
+            cv.create_text(22, y, text=name, anchor="w", font=font, fill="#222")
+            # 바
+            v = self.vars[k].get()
+            cv.create_line(x0, y, x1, y, fill="#c4c7cc", width=4, capstyle="round")
+            zx = x0 + (0 - lo) / (hi - lo) * (x1 - x0)
+            vx = x0 + (v - lo) / (hi - lo) * (x1 - x0)
+            cv.create_line(zx, y - 5, zx, y + 5, fill="#9aa0a6")
+            if abs(v) > 1e-9:
+                cv.create_line(zx, y, vx, y, fill="#2f6fbf", width=4)
+            cv.create_rectangle(vx - 4, y - 7, vx + 4, y + 7, fill="#ffffff", outline="#2f6fbf", width=2)
+            cv.create_text(x1 + self.VAL_W + 2, y, text=f"{v:g}", anchor="e", font=font,
+                           fill="#2f6fbf" if abs(v) > 1e-9 else "#777")
+
+    def _row_at(self, y):
+        i = int((y - 2) // self.ROW_H)
+        return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def _set_from_x(self, row, x):
+        k, _, lo, hi = row
+        x0, x1 = self._track()
+        f = min(1.0, max(0.0, (x - x0) / max(1, (x1 - x0))))
+        self.vars[k].set(round(lo + f * (hi - lo), 1))
+        self._changed()
+
+    def _press(self, e):
+        row = self._row_at(e.y)
+        if not row:
+            return
+        if e.x < self.NAME_W:
+            rv = self.rnd[row[0]]
+            rv.set(not rv.get())
+            self.all_var.set(all(r.get() for r in self.rnd.values()))
+            self._save()
+            return
+        self._drag_k = row
+        self._set_from_x(row, e.x)
+
+    def _motion(self, e):
+        if self._drag_k:
+            self._set_from_x(self._drag_k, e.x)
+
+    def _double(self, e):
+        row = self._row_at(e.y)
+        if row and e.x >= self.NAME_W:
+            self.vars[row[0]].set(0)
+            self._changed()
 
     def get(self):
         return {k: round(v.get(), 1) for k, v in self.vars.items()}
