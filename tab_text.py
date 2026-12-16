@@ -7,6 +7,7 @@ import core
 from tab_extract import ExtractPanel
 from tab_place import PlacePanel
 from tab_rank import RankPanel
+from tab_account import AccountPanel
 from common import (GRAY, FONT_B, text_box, copy_to_clipboard, enable_drop, drop_hint, read_text_file, Paned, help_label)
 
 
@@ -23,6 +24,7 @@ class TextTab(ttk.Frame):
             "check": (self.check, "원고 검사"),
             "report": (self._build_rank(nb), "보고서 정리"),
             "nate": (self._build_nate(nb), "네이트온 보고서 정리"),
+            "acct": (self._build_acct(nb), "계정별 키워드 정리"),
             "extract": (self._build_extract(nb), "링크로 원고 추출"),
             "place": (self._build_place(nb), "원고 이미지 배치"),
             "rank": (self._build_rank_check(nb), "순위 체크"),
@@ -43,6 +45,10 @@ class TextTab(ttk.Frame):
     def _build_rank_check(self, nb):
         self.rank = RankPanel(nb, self.app)
         return self.rank
+
+    def _build_acct(self, nb):
+        self.acct = AccountPanel(nb, self.app)
+        return self.acct
 
     def _build_place(self, nb):
         self.place = PlacePanel(nb, self.app)
@@ -175,7 +181,7 @@ class TextTab(ttk.Frame):
         self.wrap_info.config(text=f"결과  공백 제외 {s['no_space']:,}자 · 문단 {s['paragraphs']}개")
 
     def remember(self):
-        for part in ("extract", "rank"):
+        for part in ("extract", "rank", "acct"):
             try:
                 getattr(self, part).remember()
             except Exception:
