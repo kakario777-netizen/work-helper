@@ -1,0 +1,16 @@
+name: 렉 측정
+on:
+  push:
+    branches: [perf-test]
+jobs:
+  perf:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python perf/perf.py plain
+        timeout-minutes: 5
+      - run: python perf/perf.py dnd
+        timeout-minutes: 5
