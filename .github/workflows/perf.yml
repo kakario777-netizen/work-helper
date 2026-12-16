@@ -12,17 +12,13 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python perf/perf.py base
         timeout-minutes: 3
-      - run: python perf/perf.py noleft
-        timeout-minutes: 3
-      - run: python perf/perf.py nomid
-        timeout-minutes: 3
-      - run: python perf/perf.py noright
-        timeout-minutes: 3
       - run: python perf/perf.py noadjust
         timeout-minutes: 3
-      - run: python perf/perf.py nosizer
+      - run: python perf/perf.py novalue
         timeout-minutes: 3
-      - run: python perf/perf.py othertabs
+      - run: python perf/perf.py ttkscale
+        timeout-minutes: 3
+      - run: python perf/perf.py noscroll
         timeout-minutes: 3
       - run: python perf/perf.py base
         timeout-minutes: 3

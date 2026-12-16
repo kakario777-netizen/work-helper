@@ -2,8 +2,25 @@ import sys, os, time
 sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tkinter as tk
-import app as A
 CUT = sys.argv[1]
+import common
+if CUT == "novalue":
+    _S = tk.Scale.__init__
+    def _init(self, *a, **k):
+        k["showvalue"] = False; _S(self, *a, **k)
+    tk.Scale.__init__ = _init
+if CUT == "ttkscale":
+    def _mk(self, master=None, cnf={}, **k):
+        for x in ("resolution","showvalue","sliderlength","width","bd","highlightthickness","font"): k.pop(x, None)
+        common.ttk.Scale.__init__(self, master, **k)
+    tk.Scale.__init__ = _mk
+if CUT == "noscroll":
+    class Plain(common.ttk.Frame):
+        def __init__(self, master, **k):
+            super().__init__(master); self.inner = self; self.canvas = self
+        def scroll(self, d): pass
+    common.ScrollFrame = Plain
+import app as A
 root = A.TkinterDnD.Tk() if A.TkinterDnD else tk.Tk()
 a = A.App(root); root.geometry("1200x800+50+50")
 for _ in range(30): root.update()
