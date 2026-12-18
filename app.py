@@ -424,6 +424,30 @@ def main():
             app.text_tab.nate_in.insert("1.0", "https://blog.naver.com/example/1\n\n예시키워드\n\nhttps://blog.naver.com/example/2 샘플키워드\n")
             app.text_tab._do_nate()
             print("nate:", app.text_tab.nate_out.get("1.0", "end-1c").replace("\t", " | ").replace("\n", " // "), flush=True)
+            # 키워드 나누기 (예시 링크) — 판단 어려운 줄은 팝업에 답을 넣어 봄
+            import tab_text as _tt
+            _orig_init = _tt.SplitAskDialog.__init__
+
+            def _auto(dlg, master, phrases):
+                _orig_init(dlg, master, phrases)
+                print("ask popup:", phrases, flush=True)
+                dlg.vars[0][1].set("강남 예시치과 / 임플란트")
+                dlg.after(50, dlg._ok)
+            _tt.SplitAskDialog.__init__ = _auto
+            tt = app.text_tab
+            tt.nate_in.delete("1.0", "end")
+            tt.nate_in.insert("1.0", "https://blog.naver.com/example/11\n\n분당성형외과 분당쌍수\n\n"
+                                     "https://blog.naver.com/example/12\n\n부산라식 서면라식 부산라섹 서면라섹\n\n"
+                                     "https://blog.naver.com/example/13 강남 임플란트\n"
+                                     "https://blog.naver.com/example/14 머리를 조금 다듬고 돌아왔어요\n"
+                                     "https://blog.naver.com/example/15 강남임플란트 kakario\n"
+                                     "https://blog.naver.com/example/16 강남 예시 치과 임플란트\n")
+            tt._do_nate()
+            print("split:", tt.nate_out.get("1.0", "end-1c").replace("\t", " | ").replace("\n", " // "), "|", tt.nate_info.cget("text"), flush=True)
+            _tt.SplitAskDialog.__init__ = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("다시 물어보면 안 됨"))
+            tt._do_nate()   # 두 번째는 기억한 답으로, 팝업 없이
+            print("split again rules:", app.settings.get("kw_rules"), "dict size", len(app.settings.get("kw_dict", [])), flush=True)
+            _tt.SplitAskDialog.__init__ = _orig_init
             print("report:", app.text_tab.rank_out.get("1.0", "end-1c"), flush=True)
             # 계정별 키워드 정리 (가짜 예시, 짧은 링크·카페 번호는 흉내)
             import account

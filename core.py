@@ -157,6 +157,11 @@ _URL = re.compile(r"https?://\S+")
 
 def convert_nateon(text):
     """네이트온에서 긁은 '링크 (줄바꿈) 키워드' 또는 '링크 키워드' 묶음 → '키워드<탭>링크' 줄들"""
+    return "\n".join(f"{kw}\t{url}" for kw, url in nateon_pairs(text))
+
+
+def nateon_pairs(text):
+    """→ [(키워드 줄, 링크)]"""
     lines = [l.strip() for l in text.replace("\r\n", "\n").split("\n")]
     out = []
     i = 0
@@ -175,9 +180,9 @@ def convert_nateon(text):
             if j < len(lines) and not _URL.search(lines[j]):
                 kw = lines[j]
                 i = j
-        out.append(f"{kw}\t{url}")
+        out.append((kw, url))
         i += 1
-    return "\n".join(out)
+    return out
 
 
 def guess_title(text):

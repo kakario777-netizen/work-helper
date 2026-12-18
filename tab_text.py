@@ -83,16 +83,51 @@ class TextTab(ttk.Frame):
         ttk.Button(mid, text="변환 ▶", style="Big.TButton", command=self._do_nate).pack(pady=(80, 10), ipady=4)
         ttk.Button(mid, text="결과 복사", command=lambda: self._copy(self.nate_out)).pack(fill="x")
         ttk.Button(mid, text="모두 지우기", command=self._clear_nate).pack(fill="x", pady=6)
+        self.nate_split = tk.BooleanVar(value=self.app.settings.get("nate_split", True))
+        ttk.Checkbutton(mid, text="키워드 나누기", variable=self.nate_split,
+                        command=lambda: self.app.settings.__setitem__("nate_split", self.nate_split.get())
+                        ).pack(anchor="w", pady=(10, 0))
+        help_label(mid, "한 줄에 키워드가 여러 개면(분당성형외과 분당쌍수) 키워드마다 한 줄씩 나눠\n"
+                        "같은 링크를 붙입니다. 문장이나 '강남 임플란트'처럼 띄어 쓴 한 키워드는 그대로 둡니다.\n"
+                        "그동안 나눈 키워드를 쌓아 두고 판단에 쓰며, 도저히 모르겠는 줄만 팝업으로 물어봐요.\n"
+                        "팝업에서 정한 건 기억해서 다음엔 묻지 않습니다.").pack(anchor="w")
         self.nate_info = ttk.Label(f, text="", width=20, anchor="e")
         self.nate_info.pack(anchor="e", pady=(4, 0))
         return f
 
     def _do_nate(self):
-        res = core.convert_nateon(self.nate_in.get("1.0", "end-1c"))
+        import kwsplit
+        from common import known_folder
+        pairs = core.nateon_pairs(self.nate_in.get("1.0", "end-1c"))
+        if self.nate_split.get():
+            st = self.app.settings
+            if not hasattr(self, "_lib_kws"):
+                try:
+                    self._lib_kws = kwsplit.library_keywords(os.path.join(known_folder("documents"), "업무도우미"))
+                except Exception:
+                    self._lib_kws = []
+            known = kwsplit.known_set(st, self._lib_kws)
+            rules = st.setdefault("kw_rules", {})
+            plan, asks = kwsplit.split_pairs(pairs, known, rules)
+            answers = {}
+            if asks:
+                dlg = SplitAskDialog(self, asks)
+                self.wait_window(dlg)
+                if dlg.result is None:      # 닫으면 물어본 줄은 그대로 하나로
+                    answers = {a: [a] for a in asks}
+                else:
+                    answers = dlg.result
+                    for a, kws in answers.items():
+                        rules[a] = kws
+            lines = kwsplit.finish(plan, answers)
+            kwsplit.learn(st, [l.split("\t", 1)[0] for l in lines])
+            res = "\n".join(lines)
+        else:
+            res = "\n".join(f"{kw}\t{url}" for kw, url in pairs)
         self.nate_out.delete("1.0", "end")
         self.nate_out.insert("1.0", res)
         n = len(res.splitlines()) if res else 0
-        self.nate_info.config(text=f"{n}줄 변환")
+        self.nate_info.config(text=f"{len(pairs)}개 링크 → {n}줄" if n != len(pairs) else f"{n}줄 변환")
 
     def _clear_nate(self):
         self.nate_in.delete("1.0", "end")
@@ -410,3 +445,47 @@ class CheckPanel(ttk.Frame):
         copy_to_clipboard(self.app.root, "\n".join(lines))
         self.app.status("표를 복사했습니다. 엑셀에 바로 붙여넣을 수 있어요.")
 
+
+
+class SplitAskDialog(tk.Toplevel):
+    """프로그램이 판단하기 힘든 키워드 줄만 모아 한 번에 물어봄"""
+
+    def __init__(self, master, phrases):
+        super().__init__(master)
+        self.title("키워드 나누기 확인")
+        self.transient(master.winfo_toplevel())
+        self.result = None
+        f = ttk.Frame(self, padding=12)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="이 줄들은 키워드가 몇 개인지 판단하기 어려워요.", font=FONT_B).pack(anchor="w")
+        ttk.Label(f, text="키워드 사이에 / 를 넣어 나눠 주세요.  예) 강남 예시치과 / 임플란트\n"
+                          "고치지 않으면 한 키워드로 둡니다. 정한 내용은 기억해서 다음엔 묻지 않아요.",
+                  foreground="#555").pack(anchor="w", pady=(4, 8))
+        rows = ttk.Frame(f)
+        rows.pack(fill="both", expand=True)
+        self.vars = []
+        for i, p in enumerate(phrases):
+            v = tk.StringVar(value=p)
+            e = ttk.Entry(rows, textvariable=v, width=48)
+            e.grid(row=i, column=0, sticky="ew", pady=3)
+            ttk.Button(rows, text="하나로", width=7, command=lambda v=v, p=p: v.set(p)).grid(row=i, column=1, padx=(6, 2))
+            ttk.Button(rows, text="낱말마다", width=8,
+                       command=lambda v=v, p=p: v.set(" / ".join(p.split()))).grid(row=i, column=2)
+            self.vars.append((p, v))
+            if i == 0:
+                e.focus_set()
+        rows.columnconfigure(0, weight=1)
+        b = ttk.Frame(f)
+        b.pack(fill="x", pady=(10, 0))
+        ttk.Button(b, text="확인", style="Big.TButton", command=self._ok).pack(side="right")
+        ttk.Button(b, text="모두 하나로", command=self.destroy).pack(side="right", padx=6)
+        self.bind("<Return>", lambda e: self._ok())
+        self.update_idletasks()
+        top = master.winfo_toplevel()
+        self.geometry(f"+{top.winfo_rootx() + 120}+{top.winfo_rooty() + 120}")
+        self.grab_set()
+
+    def _ok(self):
+        import kwsplit
+        self.result = {p: (kwsplit.parse_answer(v.get()) or [p]) for p, v in self.vars}
+        self.destroy()
